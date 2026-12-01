@@ -51,12 +51,12 @@
         <!-- Email field -->
         <label for="email">Email address</label>
         <!-- Email box. The browser checks that it looks like an email -->
-        <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+        <input type="email" id="email" maxlength="120" name="email" autocomplete="email" placeholder="you@example.com" required>
 
         <!-- Password field -->
         <label for="password">Password</label>
         <!-- Password box. The letters are hidden -->
-        <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Enter your password" required>
+        <input type="password" id="password" maxlength="72" name="password" autocomplete="current-password" placeholder="Enter your password" required>
 
         <!-- Button that sends the form -->
         <button class="button" type="submit">Log in</button>
@@ -74,6 +74,7 @@
   </div>
 
   <!-- The script for this page. It must come last so the page is ready before it runs -->
+  <script src="assets/js/storage.js"></script>
   <script src="assets/js/login.js"></script>
 </body>
 </html>

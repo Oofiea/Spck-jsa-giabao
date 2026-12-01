@@ -17,32 +17,10 @@ function showMessage(text, type) {
 }
 
 // Get all saved accounts from the browser. Gives an empty list if nobody has registered yet
-function getUsers() {
-  // Read the saved accounts (they are saved as text)
-  const saved = localStorage.getItem("users");
-  // Nothing is saved yet
-  if (saved === null) {
-    return [];
-  }
-  // Turn the saved text back into data and give it back
-  return JSON.parse(saved);
-}
+function getUsers() { return readReelUsers(); }
 
 // Check if there is a saved login that has not run out of time
-function alreadyLoggedIn() {
-  const saved = localStorage.getItem("session");
-  // Nothing is saved yet
-  if (saved === null) {
-    return false;
-  }
-  // Turn the saved text back into data
-  const session = JSON.parse(saved);
-  // The time has run out, so the user is not logged in
-  if (Date.now() > session.expires) {
-    return false;
-  }
-  return true;
-}
+function alreadyLoggedIn() { return readReelSession() !== null; }
 
 // Make a random text (salt) that is mixed into the password before it is scrambled
 function makeSalt() {
@@ -178,7 +156,10 @@ function ageIsOk(birthday) {
     return false;
   }
   // Turn the birthday text into a date and get today's date
-  const born = new Date(birthday);
+  const born = new Date(birthday + "T00:00:00");
+  if (!Number.isFinite(born.getTime()) || !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return false;
+  const [year,month,day] = birthday.split("-").map(Number);
+  if(born.getFullYear()!==year||born.getMonth()!==month-1||born.getDate()!==day)return false;
   const today = new Date();
   // The birthday is in the future
   if (born > today) {
@@ -208,7 +189,7 @@ function emailIsTaken(email, users) {
   // Check every saved account
   for (let i = 0; i < users.length; i++) {
     // Same email found
-    if (users[i].email === email) {
+    if (users[i].email.toLowerCase() === email.toLowerCase()) {
       return true;
     }
   }
@@ -230,7 +211,7 @@ function usernameIsTaken(username, users) {
 // Check every rule one by one. Gives back the first problem as text, or empty text if everything is fine
 function checkForm(values, users) {
   // Full name needs at least 2 characters
-  if (values.fullname.length < 2) {
+  if (values.fullname.length < 2 || values.fullname.length > 60) {
     return "Please enter your full name.";
   }
 
@@ -240,7 +221,7 @@ function checkForm(values, users) {
   }
 
   // Email must look like a real email
-  if (!emailIsValid(values.email)) {
+  if (!emailIsValid(values.email) || values.email.length > 120) {
     return "Please enter a real email address.";
   }
 
@@ -248,9 +229,12 @@ function checkForm(values, users) {
   if (!ageIsOk(values.birthday)) {
     return "You must be at least " + MIN_AGE + " years old to join.";
   }
+  if (!["Action", "Comedy", "Drama", "Horror", "Science fiction", "Romance", "Animation"].includes(values.genre)) {
+    return "Please choose a genre from the list.";
+  }
 
   // Password rules: at least 8 characters, a capital letter, a small letter and a number
-  if (values.password.length < 8) {
+  if (values.password.length < 8 || values.password.length > 72) {
     return "Your password must be at least 8 characters long.";
   }
 
@@ -306,8 +290,14 @@ function checkForm(values, users) {
 
 // Runs when the user presses the Create account button
 async function handleRegister(event) {
-  // Stop the browser from reloading the page when the form is sent
   event.preventDefault();
+  if (registerButton.disabled) return;
+  try {
+    if (!registerForm.reportValidity()) return;
+    if(!registerForm.terms.checked)throw new Error('Please accept the demo terms.');
+
+  // Stop the browser from reloading the page when the form is sent
+
 
   // Read everything the user typed into the form
   const values = {
@@ -355,9 +345,11 @@ async function handleRegister(event) {
   // Save the account and send the user to the login page
   users.push(newUser);
   // Save the whole list of accounts in the browser
-  localStorage.setItem("users", JSON.stringify(users));
+  writeReelData("users", users);
   // Go to the login page. The ?registered=1 part makes it show a success message
   window.location.href = "login.html?registered=1";
+  } catch(error) { showMessage(error.message || 'Please try again.', 'error'); }
+  finally { registerButton.disabled = false; }
 }
 
 // Sets up the register page when it opens
