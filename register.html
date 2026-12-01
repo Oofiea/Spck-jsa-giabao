@@ -51,17 +51,17 @@
         <!-- Full name field -->
         <label for="fullname">Full name</label>
         <!-- Text box for the full name -->
-        <input type="text" id="fullname" name="fullname" placeholder="Your full name" required>
+        <input type="text" id="fullname" maxlength="60" name="fullname" placeholder="Your full name" required>
 
         <!-- Username field -->
         <label for="username">Username</label>
         <!-- Text box for the username -->
-        <input type="text" id="username" name="username" placeholder="Pick a username" required>
+        <input type="text" id="username" maxlength="20" name="username" placeholder="Pick a username" required>
 
         <!-- Email field -->
         <label for="email">Email address</label>
         <!-- Email box. The browser checks that it looks like an email -->
-        <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+        <input type="email" id="email" maxlength="120" name="email" autocomplete="email" placeholder="you@example.com" required>
 
         <!-- Date of birth field (used to check the age) -->
         <label for="birthday">Date of birth</label>
@@ -84,13 +84,13 @@
         <!-- Password field with a hint about the rules -->
         <label for="password">Password</label>
         <!-- Password box. The letters are hidden -->
-        <input type="password" id="password" name="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+        <input type="password" id="password" maxlength="72" name="password" autocomplete="new-password" placeholder="At least 8 characters" required>
         <p class="hint">Use 8 or more characters with an uppercase letter, a lowercase letter and a number.</p>
 
         <!-- Second password field. It must match the first one -->
         <label for="confirm">Confirm password</label>
         <!-- Password box for the second time -->
-        <input type="password" id="confirm" name="confirm" autocomplete="new-password" placeholder="Type your password again" required>
+        <input type="password" id="confirm" maxlength="72" name="confirm" autocomplete="new-password" placeholder="Type your password again" required>
 
         <!-- Checkbox the user must tick to agree to the terms -->
         <div class="checkbox-row">
@@ -115,6 +115,7 @@
   </div>
 
   <!-- The script for this page. It must come last so the page is ready before it runs -->
+  <script src="assets/js/storage.js"></script>
   <script src="assets/js/register.js"></script>
 </body>
 </html>

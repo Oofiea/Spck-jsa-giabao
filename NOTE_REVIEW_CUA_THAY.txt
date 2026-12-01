@@ -1,72 +1,84 @@
-GHI CHÚ REVIEW VÀ BÀN GIAO — REELHOUSE / TMDB
+﻿THẦY NOTE LẠI CHO EM
 
-1. HƯỚNG SẢN PHẨM ĐÃ CHỐT
+Thầy đã xem lại Reelhouse. Các phần TMDB, tài khoản, watchlist theo người dùng
+và bình luận đã có hướng rõ, nên thầy chỉnh tiếp trên phần em đang làm.
+Giữ giao diện tối/vàng, schema tài khoản hash và các key localStorage hiện có.
 
-Giữ TMDB làm nguồn chính, Ý tưởng khám phá phim + chi tiết + watchlist + bình luận phù hợp JSA;
-
-TMDB cần API key; đây là lựa chọn chủ động để giữ catalog/phân loại/metadata rộng của sản phẩm. API key có sẵn được giữ trong cấu hình, không ghi giá trị vào note.
-
-2. NHỮNG GÌ ĐƯỢC GIỮ LẠI
-
-- Now showing, trending, top rated, upcoming, search và thể loại theo mã TMDB đã có.
-- Chi tiết phim, cast, watchlist và bình luận.
-- Form đăng ký/đăng nhập, hash mật khẩu, phiên và key localStorage hiện có.
-- Nhận diện Reelhouse nền tối/vàng, cấu trúc HTML ở gốc và assets/css-js-images.
-
-3. FILE VỪA CHỈNH LẠI
-
-index.html
-- Khôi phục trang chủ TMDB với các khu vực đã có.
-- Dùng đường dẫn assets đã sắp xếp, nạp config -> api -> home.
-- Search có nhãn truy cập và type=search.
-
-movie.html
-- Giữ trang chi tiết TMDB đang dùng, bỏ cảnh báo bản tham khảo cũ.
-- Nạp chung config.js/api.js/home.js với trang chủ.
-
-assets/js/config.js
-- TMDB_CONFIG chứa API_URL, IMAGE_URL, LANGUAGE và key vốn có.
+NHỮNG CHỖ THẦY ĐÃ XEM VÀ CHỈNH
 
 assets/js/api.js
-- getData(path, extra) dùng chung, giữ kiểu gọi từ code cũ.
-- Dùng URLSearchParams và kiểm tra HTTP; thông báo riêng cho lỗi 401.
+- Giữ getData và fetchMovieDetails, kiểm tra HTTP, timeout và đúng ID chi tiết.
+- Phân biệt phim không tồn tại (404), key không hợp lệ (401) và nguồn bận (429).
+- Thêm fetchRelatedMovies gọi /movie/ID/similar, bỏ ID đang xem và lấy tối đa bốn phim.
 
-assets/js/home.js
-- Khôi phục các hàm TMDB/watchlist/comments; chỉ tách phần cấu hình/fetch ra file riêng.
-- Không chuyển schema dữ liệu hoặc xóa chức năng đang có.
+assets/js/home.js và movie.html
+- Trang chi tiết có phim liên quan từ TMDB, lỗi phần liên quan có nút thử lại riêng.
+- Now showing, top rated, upcoming và thể loại có thông báo lỗi/nút thử lại.
+- Trending không có kết quả cũng báo được, không đọc phần tử đầu khi mảng rỗng.
+- Tìm kiếm chặn toàn khoảng trắng hoặc quá 80 ký tự; request cũ không ghi đè request mới.
+- Giữ render nội dung nguồn an toàn và khung dự phòng khi thiếu poster.
 
-assets/css/style.css
-- Giữ CSS đã làm, bổ sung chỉnh nhẹ nav/card, chữ dài, poster/khối chi tiết trên mobile, focus và nút.
+assets/js/storage.js
+- Thêm các hàm nhỏ đọc/ghi JSON và kiểm tra phiên dùng chung.
+- Tài khoản sai cấu trúc có thông báo để kiểm tra, không tự xóa dữ liệu người dùng.
+- Phiên phải chưa hết hạn và còn tài khoản tương ứng.
 
-login.html, register.html
-- Giữ phần cải thiện form trước đó, đổi nav về now-showing/genres cho khớp trang chủ TMDB.
-- Logic JS đăng ký/đăng nhập của học sinh vẫn giữ.
+assets/js/register.js và register.html
+- Giữ salt/hash mật khẩu đang có, không đổi thành lưu mật khẩu rõ.
+- Kiểm tra họ tên, username, email trùng, ngày sinh thật/không ở tương lai và đủ tuổi
+  theo quy tắc MIN_AGE mà em đã đặt.
+- Kiểm tra thể loại nằm trong lựa chọn của form, mật khẩu/xác nhận và ô điều khoản.
+- Giới hạn độ dài nhập. Khi hash hoặc storage lỗi thì báo và bật lại nút để sửa tiếp.
 
-4. VIỆC CẦN LÀM TIẾP THEO THỨ TỰ
+assets/js/login.js và login.html
+- Giữ giới hạn số lần sai và thời gian khóa demo đã có.
+- Chuẩn hóa email, đọc dữ liệu tài khoản/đếm lần sai an toàn.
+- So mật khẩu đúng chuỗi, không trim. Phiên không chứa mật khẩu/hash.
+- Có xử lý lỗi khi hash hoặc lưu phiên, không để nút bị khóa mãi.
 
-[ ] Tự chạy bản TMDB trên máy, xác minh key và kết nối, không nhầm lỗi mạng với key sai.
-[ ] Kiểm tra đầy đủ các khu vực trang chủ, tìm kiếm, thể loại và chi tiết theo ID số.
-[ ] Bổ sung loading/rỗng/lỗi/thử lại cho từng khu vực, fallback ảnh và dữ liệu thiếu.
-[ ] Kiểm tra phim trending không có results, ID không tồn tại và tìm kiếm liên tiếp.
-[ ] Đồng nhất đọc storage an toàn, thử JSON hỏng/hết phiên/đăng xuất.
-[ ] Rà validate đã có bằng trường hợp thật, không viết lại toàn bộ chỉ để đổi cách tổ chức.
-[ ] Kiểm tra watchlist không trùng, theo user, giữ sau reload; bình luận trim/giới hạn/render an toàn.
-[ ] Khi luồng ổn định mới tách home.js thành movie/watchlist/comments/storage từng phần nhỏ.
-[ ] Kiểm tra desktop/mobile và tự thuyết trình luồng API -> UI -> lưu dữ liệu.
+Watchlist trong home.js
+- Giữ key watchlist-email, mỗi tài khoản vẫn có danh sách riêng.
+- Lưu/bỏ chỉ báo đã cập nhật sau khi ghi được storage.
+- Danh sách trang chủ hiện các phim đã lưu, không chỉ cắt còn 12 phim đầu.
 
-5. GIỚI HẠN CẦN HIỂU
+Bình luận trong home.js
+- Kiểm tra lại phiên lúc bấm gửi, không dùng tài khoản đã hết phiên từ lúc mở trang.
+- Trim, chặn rỗng/toàn dấu cách và quá 500 ký tự, báo ngay dưới form.
+- Lưu được mới xóa ô nhập; lỗi lưu thì giữ nguyên nội dung.
+- Chỉ người viết đang đăng nhập mới xóa bình luận của mình ở mức demo.
+- Nhận xét hiển thị bằng textContent, không diễn giải HTML.
 
-- TMDB metadata không tự cung cấp vé/rạp/lịch chiếu địa phương; không quảng cáo tính năng chưa có.
-- Phim TMDB dùng ID số, poster_path và vote_average/10; thống nhất cấu trúc này trong code chính.
-- localStorage auth/comments chỉ là demo, không phải bảo vệ dữ liệu/quyền ở server.
-- Không có yêu cầu chuyển sang backend hoặc đổi nhà cung cấp lúc này; mục tiêu là hoàn thiện sản phẩm hiện có và hiểu code.
-- Lần gọi live TMDB từ môi trường review chưa hoàn tất do kết nối; chưa kết luận key sai. Cần học sinh xác minh trên máy chạy sản phẩm.
+File cũ
+- Bỏ assets/js/legacy-tmdb.js vì không còn HTML nào nạp và đã có config/api/home chung.
+- Không tạo thêm trang index hoặc một HTML riêng cho mỗi phim.
 
-6. KIỂM TRA SAU KHI KHÔI PHỤC
+EM ĐỌC THEO THỨ TỰ
 
-- Cú pháp JS và đường dẫn cục bộ của các trang chính/ví dụ đều đạt.
-- DOM mô phỏng theo schema TMDB: các mục now showing/top/upcoming, trending, genres và link ID số render đúng.
-- Search giữ đúng từ khóa có ký tự đặc biệt qua hàm getData dùng chung.
-- Trang chi tiết yêu cầu credits và luồng lưu watchlist vào key cũ hoạt động với dữ liệu mô phỏng.
-- HTTP 401 có thông báo về cấu hình key; không gắn nhãn lỗi mạng là key sai.
-- Chưa xác minh dữ liệu TMDB live và chưa kiểm tra trực quan trên trình duyệt trong lần này; không coi mô phỏng là nghiệm thu toàn bộ sản phẩm.
+storage -> config -> api -> home.
+Trong home: makeCard/showMovies -> loadMovie -> watchlist -> comments.
+Với tài khoản: storage -> register hoặc login, giữ các bước hash đang có.
+
+BUỔI TIẾP THEO — TỰ CHẠY MỘT LUỒNG HOÀN CHỈNH
+
+1. Đăng ký bằng thông tin demo; thử email/username trùng, ngày sinh sai hoặc
+   chưa đủ tuổi, mật khẩu xác nhận sai và bỏ chọn điều khoản.
+2. Đăng nhập sai rồi đúng, chỉ ra session.expires và cách xử lý hết phiên.
+3. Tìm phim -> mở chi tiết -> refresh -> bấm phim liên quan.
+4. Lưu phim, quay về trang chủ, refresh và kiểm tra không có bản trùng.
+5. Đăng xuất, dùng tài khoản khác và kiểm tra watchlist riêng.
+6. Viết nhận xét hợp lệ, refresh, xóa nhận xét của mình.
+7. Thử toàn dấu cách, quá 500 ký tự, nội dung có dấu < > và phiên hết hạn.
+8. Thử mất mạng, ID không tồn tại và nút thử lại từng khu vực.
+
+Output: em giải thích được API nào lấy danh sách/chi tiết/liên quan,
+watchlist và bình luận lưu ở đâu, khi nào mới được báo đã lưu thành công.
+Không cần thêm chức năng mới khi chưa trình bày được luồng này.
+
+LƯU Ý
+
+- Giữ nguồn TMDB và key đang có trong config.js; không chép giá trị key vào note.
+- users/session, watchlist-email và comments-ID là dữ liệu trên trình duyệt.
+- Có hash trong bài vẫn chưa phải xác thực hoặc phân quyền bằng backend.
+- Quy tắc khóa đăng nhập và tuổi là mô phỏng của bài, không phải bảo vệ server thật.
+- Chạy qua Live Server hoặc HTTPS để trình duyệt có crypto.subtle.
+- TMDB cung cấp thông tin phim, không tự cung cấp vé, rạp hoặc video xem phim.

@@ -19,16 +19,7 @@ function showMessage(text, type) {
 }
 
 // Get all saved accounts from the browser. Gives an empty list if nobody has registered yet
-function getUsers() {
-  // Read the saved accounts (they are saved as text)
-  const saved = localStorage.getItem("users");
-  // Nothing is saved yet
-  if (saved === null) {
-    return [];
-  }
-  // Turn the saved text back into data and give it back
-  return JSON.parse(saved);
-}
+function getUsers() { return readReelUsers(); }
 
 // Look for one account by email. Gives the account, or null if there is none
 function findUser(email) {
@@ -37,7 +28,7 @@ function findUser(email) {
   // Look at every account one by one
   for (let i = 0; i < users.length; i++) {
     // Same email: this is the account we are looking for
-    if (users[i].email === email) {
+    if (users[i].email.toLowerCase() === email) {
       return users[i];
     }
   }
@@ -45,20 +36,7 @@ function findUser(email) {
 }
 
 // Check if there is a saved login that has not run out of time
-function alreadyLoggedIn() {
-  const saved = localStorage.getItem("session");
-  // Nothing is saved yet
-  if (saved === null) {
-    return false;
-  }
-  // Turn the saved text back into data
-  const session = JSON.parse(saved);
-  // The time has run out, so the user is not logged in
-  if (Date.now() > session.expires) {
-    return false;
-  }
-  return true;
-}
+function alreadyLoggedIn() { return readReelSession() !== null; }
 
 // Make a random text code that is saved with the login
 function makeToken() {
@@ -108,18 +86,14 @@ async function hashPassword(password, salt) {
 
 // Get the wrong-password counter for an email
 function getAttempts(email) {
-  const saved = localStorage.getItem("attempts-" + email);
-  // Nothing is saved yet
-  if (saved === null) {
-    return { count: 0, lockedUntil: 0 };
-  }
-  // Turn the saved text back into data and give it back
-  return JSON.parse(saved);
+  const value = readReelData('attempts-' + email, null);
+  return value && Number.isInteger(value.count) && value.count >= 0 && Number.isFinite(value.lockedUntil)
+    ? value : {count:0,lockedUntil:0};
 }
 
 // Save the wrong-password counter
 function saveAttempts(email, attempts) {
-  localStorage.setItem("attempts-" + email, JSON.stringify(attempts));
+  writeReelData("attempts-" + email, attempts);
 }
 
 // Delete the counter after a correct login
@@ -137,7 +111,7 @@ function startSession(user) {
     expires: Date.now() + SESSION_HOURS * 60 * 60 * 1000
   };
   // Save it in the browser
-  localStorage.setItem("session", JSON.stringify(session));
+  writeReelData("session", session);
 }
 
 // Check if the account is locked right now
@@ -185,8 +159,14 @@ function handleWrongPassword(email, attempts) {
 
 // Runs when the user presses the Log in button
 async function handleLogin(event) {
-  // Stop the browser from reloading the page when the form is sent
   event.preventDefault();
+  if (loginButton.disabled) return;
+  try {
+    if (!loginForm.reportValidity()) return;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginForm.email.value.trim())||loginForm.email.value.trim().length>120)throw new Error('Enter a valid email.');
+
+  // Stop the browser from reloading the page when the form is sent
+
 
   // Read what the user typed
   const email = loginForm.email.value.trim().toLowerCase();
@@ -239,6 +219,8 @@ async function handleLogin(event) {
   startSession(user);
   // Go to the home page
   window.location.href = "index.html";
+  } catch(error) { showMessage(error.message || 'Please try again.', 'error'); }
+  finally { loginButton.disabled = false; }
 }
 
 // Sets up the login page when it opens

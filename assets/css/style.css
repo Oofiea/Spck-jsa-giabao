@@ -357,3 +357,7 @@ main { flex: 1; }
   .movie-info { padding: 10px; }
   .movie-info h3 { font-size: 16px; }
 }
+
+.poster-missing { display:grid; place-items:center; width:100%; height:100%; min-height:220px; padding:20px; text-align:center; background:#202039; color:#b8b8cb; font-size:14px; }
+#movie-details [role="alert"] { padding:16px; border:1px solid #815659; border-radius:8px; background:#30202b; }
+.details-text > p { overflow-wrap:anywhere; }

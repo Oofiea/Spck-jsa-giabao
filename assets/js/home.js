@@ -3,62 +3,25 @@
 // Mã TMDB hiện có: API và cấu hình đã được tách ra config.js/api.js.
 // Giữ nguyên luồng trang chủ, chi tiết, watchlist và bình luận để học sinh phát triển tiếp.
 const IMAGE_URL = TMDB_CONFIG.IMAGE_URL;
+let resultsRequest = 0;
+// Nội dung ghép vào HTML cần escape; giữ cách render hiện có của em.
+function escapeMovieText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+function readMovieStorage(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
+  catch { return fallback; }
+}
 
 // ===== Login and watchlist =====
 
 // Get all saved accounts from the browser. Gives an empty list if nobody has registered yet
-function getUsers() {
-  // Read the saved accounts (they are saved as text)
-  const saved = localStorage.getItem("users");
-  // Nothing is saved yet
-  if (saved === null) {
-    return [];
-  }
-  // Turn the saved text back into data and give it back
-  return JSON.parse(saved);
-}
+function getUsers() { try { return readReelUsers(); } catch { return []; } }
 
 // Find out who is logged in. Gives the name and email, or null if nobody is logged in
 function getCurrentUser() {
-  // Read the saved login, if there is one
-  const saved = localStorage.getItem("session");
-  // Nothing is saved yet
-  if (saved === null) {
-    return null;
-  }
-
-  // Turn the saved text back into data
-  const session = JSON.parse(saved);
-
-  // The login ran out of time: delete it
-  if (Date.now() > session.expires) {
-    // Delete the login
-    localStorage.removeItem("session");
-    return null;
-  }
-
-  // Get all the accounts
-  const users = getUsers();
-  // Make sure the account still exists
-  let found = false;
-  // Look at every account one by one
-  for (let i = 0; i < users.length; i++) {
-    // This is the account of the login
-    if (users[i].email === session.email) {
-      // The account exists
-      found = true;
-    }
-  }
-
-  // The account is gone: delete the login
-  if (!found) {
-    // Delete the login
-    localStorage.removeItem("session");
-    return null;
-  }
-
-  // Logged in: give back the name and email
-  return { name: session.name, email: session.email };
+  const session = readReelSession();
+  return session ? {name:session.name,email:session.email} : null;
 }
 
 // Get the saved movies of the logged in user. Gives an empty list if nobody is logged in
@@ -76,7 +39,8 @@ function getWatchlist() {
     return [];
   }
   // Turn the saved text back into data and give it back
-  return JSON.parse(saved);
+  const value = readMovieStorage("watchlist-" + user.email, []);
+  return Array.isArray(value) ? value.filter(movie => movie && Number.isInteger(movie.id) && typeof movie.title === "string") : [];
 }
 
 // Save the watchlist of the logged in user
@@ -84,7 +48,7 @@ function saveWatchlist(list) {
   // Find out who is logged in
   const user = getCurrentUser();
   // Save the list under this user's email
-  localStorage.setItem("watchlist-" + user.email, JSON.stringify(list));
+  writeReelData("watchlist-" + user.email, list);
 }
 
 // Check if a movie is already in the watchlist
@@ -179,13 +143,13 @@ function hideJoinBanner() {
 
 // ===== Small helpers that build pieces of the page =====
 
-// Build the poster picture. Gives empty text if the movie has no poster
+// Khi nguồn thiếu poster, giữ khung có nhãn thay vì để trống.
 function makePoster(path) {
   // The movie has a picture, so build the image tag
-  if (path) {
+  if (typeof path === "string" && /^\/[a-zA-Z0-9._-]+$/.test(path)) {
     return '<img src="' + IMAGE_URL + path + '" alt="">';
   }
-  return "";
+  return '<span class="poster-missing">No poster available</span>';
 }
 
 // Get the year from a date like 2026-05-01. Shows Unknown if there is no date
@@ -200,7 +164,7 @@ function makeYear(date) {
 // Show the rating like 7.5 / 10
 function makeRating(number) {
   // There is a rating, so show it with one decimal
-  if (number) {
+  if (Number.isFinite(number) && number > 0) {
     return number.toFixed(1) + " / 10";
   }
   return "No rating";
@@ -221,11 +185,12 @@ function makeRuntime(minutes) {
 
 // Build the genre tags. limit is the most tags to show
 function makeTags(genres, limit) {
+  genres = Array.isArray(genres) ? genres : [];
   // Start with empty text and add pieces to it
   let html = "";
   // Make one tag for every genre, up to the limit
   for (let i = 0; i < genres.length && i < limit; i++) {
-    html = html + '<span class="tag">' + genres[i].name + "</span>";
+    html = html + '<span class="tag">' + escapeMovieText(genres[i].name) + "</span>";
   }
   // Give back the finished HTML
   return html;
@@ -240,7 +205,7 @@ function makeCard(movie) {
   // The text part
   html = html + '<div class="movie-info">';
   // The title
-  html = html + "<h3>" + movie.title + "</h3>";
+  html = html + "<h3>" + escapeMovieText(movie.title) + "</h3>";
   // The year
   html = html + "<p>" + makeYear(movie.release_date) + "</p>";
   // The rating
@@ -259,6 +224,7 @@ function showMovies(boxId, movies, limit) {
   const box = document.getElementById(boxId);
 
   // Nothing to show
+  if (!Array.isArray(movies)) throw new Error("TMDB returned an invalid movie list.");
   if (movies.length === 0) {
     // Show a message instead of cards
     box.innerHTML = "<p>No movies found.</p>";
@@ -277,17 +243,19 @@ function showMovies(boxId, movies, limit) {
 }
 
 // Show an error message in a box when the movies could not be loaded
-function showError(boxId) {
-  // Find the box on the page
+function showError(boxId, error, retry) {
   const box = document.getElementById(boxId);
-  // Show the error message
-  box.innerHTML = "<p>Could not load movies. Please check your internet and your API key.</p>";
+  box.replaceChildren();
+  const text = document.createElement('p'); text.setAttribute('role','alert'); text.textContent = error?.message || 'Could not load movies.';
+  box.append(text);
+  if(retry) { const button=document.createElement('button');button.type='button';button.className='button';button.textContent='Try again';button.addEventListener('click',retry);box.append(button); }
 }
 
 // ===== Home page sections =====
 
 // Load the movies that are in cinemas now
 async function loadNowShowing() {
+  document.getElementById('now-showing-grid').textContent='Loading movies...';
   // Try to load the data
   try {
     // Ask TMDB for the movies in cinemas now
@@ -296,7 +264,7 @@ async function loadNowShowing() {
     showMovies("now-showing-grid", data.results, 8);
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
-    showError("now-showing-grid");
+    showError("now-showing-grid",error,loadNowShowing);
   }
 }
 
@@ -307,7 +275,8 @@ async function loadFeatured() {
     // Ask TMDB for the trending movies of the week
     const trending = await getData("/trending/movie/week");
     // Take the first movie of the trending list
-    const first = trending.results[0];
+    const first = Array.isArray(trending.results) ? trending.results[0] : null;
+    if (!first) throw new Error("No trending movies available.");
     // Ask again for the full details (genres and length)
     const movie = await getData("/movie/" + first.id);
 
@@ -331,12 +300,13 @@ async function loadFeatured() {
     document.getElementById("featured-link").href = "movie.html?id=" + movie.id;
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
-    document.getElementById("featured-description").textContent = "Could not load the trending movie.";
+    showError('featured-description',error,loadFeatured);
   }
 }
 
 // Load the highest rated movies
 async function loadTopRated() {
+  document.getElementById('top-rated-grid').textContent='Loading movies...';
   // Try to load the data
   try {
     // Ask TMDB for the top rated movies
@@ -345,12 +315,13 @@ async function loadTopRated() {
     showMovies("top-rated-grid", data.results, 4);
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
-    showError("top-rated-grid");
+    showError("top-rated-grid",error,loadTopRated);
   }
 }
 
 // Load the movies that come out soon
 async function loadUpcoming() {
+  document.getElementById('upcoming-grid').textContent='Loading movies...';
   // Try to load the data
   try {
     // Ask TMDB for the movies that come out soon
@@ -359,7 +330,7 @@ async function loadUpcoming() {
     showMovies("upcoming-grid", data.results, 4);
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
-    showError("upcoming-grid");
+    showError("upcoming-grid",error,loadUpcoming);
   }
 }
 
@@ -367,6 +338,7 @@ async function loadUpcoming() {
 
 // Show search or genre results in the results section at the top of the page
 async function showResults(title, path, extra) {
+  const currentRequest = ++resultsRequest;
   // Find the results section and its grid
   const section = document.getElementById("results-section");
   const grid = document.getElementById("results-grid");
@@ -384,11 +356,13 @@ async function showResults(title, path, extra) {
   try {
     // Ask TMDB and show up to 12 movies
     const data = await getData(path, extra);
+    if (currentRequest !== resultsRequest) return;
     showMovies("results-grid", data.results, 12);
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
     // Show an error message
-    grid.innerHTML = "<p>Could not load the results.</p>";
+    if (currentRequest !== resultsRequest) return;
+    showError('results-grid',error,()=>showResults(title,path,extra));
   }
 }
 
@@ -425,7 +399,7 @@ async function loadGenres() {
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
     // Show an error message
-    box.innerHTML = "<p>Could not load the genres.</p>";
+    showError('genre-list',error,loadGenres);
   }
 }
 
@@ -440,8 +414,11 @@ function setupSearch() {
     // Read the text and remove extra spaces
     const text = input.value.trim();
     // Nothing was typed, so do nothing
-    if (text === "") {
-      return;
+    if (text === "" || text.length > 80) {
+      const section=document.getElementById('results-section');section.classList.remove('hidden');
+      document.getElementById('results-title').textContent='Search';
+      document.getElementById('results-grid').textContent='Enter a movie title from 1 to 80 characters.';
+      ++resultsRequest; return;
     }
     // Show the results. encodeURIComponent makes the text safe to use in a web address
     showResults('Results for "' + text + '"', "/search/movie", "&query=" + encodeURIComponent(text));
@@ -472,8 +449,8 @@ function showWatchlist() {
   }
   // Show the watchlist section (it is hidden at first)
   document.getElementById("watchlist-section").classList.remove("hidden");
-  // Show up to 12 saved movies
-  showMovies("watchlist-grid", list, 12);
+  // Hiện toàn bộ danh sách đã lưu để học sinh dễ theo dõi.
+  showMovies("watchlist-grid", list, list.length);
 }
 
 // Change the text of the watchlist button: log in, remove or add
@@ -507,6 +484,7 @@ function setupWatchlistButton(movie) {
       return;
     }
 
+    try {
     // Already saved: remove it. Not saved yet: add it
     if (isInWatchlist(movie.id)) {
       // Remove the movie
@@ -518,6 +496,8 @@ function setupWatchlistButton(movie) {
 
     // Change the text of the button after the click
     updateWatchlistButton(button, movie);
+    document.getElementById("watchlist-message").textContent="Watchlist updated in this browser.";
+    } catch(error) { document.getElementById("watchlist-message").textContent=error.message; }
   });
 }
 
@@ -526,7 +506,7 @@ function setupWatchlistButton(movie) {
 // Build the boxes with the first 8 actors and the roles they play
 function makeCastList(credits) {
   // There is no cast information
-  if (!credits.cast || credits.cast.length === 0) {
+  if (!Array.isArray(credits?.cast) || credits.cast.length === 0) {
     return "<p>No cast information.</p>";
   }
 
@@ -542,7 +522,7 @@ function makeCastList(credits) {
       role = "";
     }
     // Add a box for this actor
-    html = html + '<div class="cast-item"><strong>' + person.name + "</strong><p>" + role + "</p></div>";
+    html = html + '<div class="cast-item"><strong>' + escapeMovieText(person.name) + "</strong><p>" + escapeMovieText(role) + "</p></div>";
   }
   // Give back the finished HTML
   return html;
@@ -556,7 +536,7 @@ async function loadMovie() {
   const id = new URLSearchParams(window.location.search).get("id");
 
   // Stop if there is no valid movie number
-  if (!id || isNaN(Number(id))) {
+  if (!/^[1-9]\d{0,8}$/.test(id || "")) {
     // Tell the user
     box.innerHTML = "<p>No movie was selected.</p>";
     return;
@@ -565,7 +545,9 @@ async function loadMovie() {
   // Try to load the data
   try {
     // Ask TMDB for the movie details and the cast
-    const movie = await getData("/movie/" + id, "&append_to_response=credits");
+    box.setAttribute("aria-busy", "true");
+    box.innerHTML = "<p role=\"status\">Loading movie details...</p>";
+    const movie = await fetchMovieDetails(id);
     // Show the movie name in the browser tab
     document.title = movie.title + " - Reelhouse";
 
@@ -573,7 +555,7 @@ async function loadMovie() {
     let tagline = "";
     // Only show the tagline if the movie has one
     if (movie.tagline) {
-      tagline = '<p class="tagline">' + movie.tagline + "</p>";
+      tagline = '<p class="tagline">' + escapeMovieText(movie.tagline) + "</p>";
     }
 
     // Use a backup text if there is no description
@@ -595,22 +577,22 @@ async function loadMovie() {
     // The text next to the poster
     html = html + '<div class="details-text">';
     // The movie title
-    html = html + "<h1>" + movie.title + "</h1>";
+    html = html + "<h1>" + escapeMovieText(movie.title) + "</h1>";
     // The tagline
     html = html + tagline;
     // The genre tags
     html = html + makeTags(movie.genres, 10);
     // The description
-    html = html + "<p>" + overview + "</p>";
+    html = html + "<p>" + escapeMovieText(overview) + "</p>";
     // The facts: release date, length, status and rating
     html = html + '<div class="facts">';
-    html = html + "<p><strong>Release date:</strong> " + releaseDate + "</p>";
+    html = html + "<p><strong>Release date:</strong> " + escapeMovieText(releaseDate) + "</p>";
     html = html + "<p><strong>Runtime:</strong> " + makeRuntime(movie.runtime) + "</p>";
-    html = html + "<p><strong>Status:</strong> " + movie.status + "</p>";
+    html = html + "<p><strong>Status:</strong> " + escapeMovieText(movie.status || "Unknown") + "</p>";
     html = html + '<p class="rating">Rating: ' + makeRating(movie.vote_average) + " (" + movie.vote_count + " votes)</p>";
     html = html + "</div>";
     // The watchlist button. Its text is set by setupWatchlistButton
-    html = html + '<button class="button" id="watchlist-button" type="button"></button>';
+    html = html + '<button class="button" id="watchlist-button" type="button"></button><p id="watchlist-message" role="status" aria-live="polite"></p>';
     html = html + "</div>";
     html = html + "</div>";
     // The cast
@@ -623,10 +605,19 @@ async function loadMovie() {
     setupWatchlistButton(movie);
     // Show the comments for this movie
     startComments(movie.id);
+    box.setAttribute("aria-busy", "false");
+    loadRelatedMovies(movie.id);
   } catch (error) {
     // If something goes wrong (for example no internet), show a message instead of crashing
     // Show an error message
-    box.innerHTML = "<p>Could not load this movie. Please check your internet and your API key.</p>";
+    box.replaceChildren();
+    const message = document.createElement('p');
+    message.setAttribute('role', 'alert'); message.textContent = error.message;
+    const retry = document.createElement('button');
+    retry.className = 'button'; retry.textContent = 'Try again';
+    retry.addEventListener('click', loadMovie);
+    box.append(message, retry);
+    box.setAttribute("aria-busy", "false");
   }
 }
 
@@ -634,20 +625,14 @@ async function loadMovie() {
 
 // Get the saved comments of one movie. Gives an empty list if there are none
 function getComments(movieId) {
-  // Comments are saved separately for every movie, using the movie number
-  const saved = localStorage.getItem("comments-" + movieId);
-  // Nothing is saved yet
-  if (saved === null) {
-    return [];
-  }
-  // Turn the saved text back into data and give it back
-  return JSON.parse(saved);
+  const value = readMovieStorage('comments-' + movieId, []);
+  return Array.isArray(value) ? value.filter(comment => comment && typeof comment.text === 'string' && typeof comment.name === 'string' && typeof comment.email === 'string') : [];
 }
 
 // Save the comments of one movie
 function saveComments(movieId, list) {
   // Save the comments of this movie
-  localStorage.setItem("comments-" + movieId, JSON.stringify(list));
+  writeReelData("comments-" + movieId, list);
 }
 
 // Make the address of the round avatar picture (made from the user's name by DiceBear)
@@ -727,57 +712,31 @@ function showCommentForm(movieId) {
   // Load the avatar picture for this user
   document.getElementById("comment-avatar").src = makeAvatarUrl(user.name);
 
-  // When the form is sent, add the new comment
-  form.addEventListener("submit", function (event) {
-    // Stop the browser from doing its normal action
+  const feedback=document.createElement('p');feedback.id='comment-feedback';feedback.className='message';feedback.setAttribute('role','status');container.append(feedback);
+  form.addEventListener('submit', event => {
     event.preventDefault();
-
-    // Read the comment and remove extra spaces
-    const text = input.value.trim();
-    // The comment is empty, so do nothing
-    if (text === "") {
-      return;
-    }
-
-    // Get the saved comments of this movie
-    const list = getComments(movieId);
-    // Add the new comment to the list
-    list.push({
-      // A number that is different for every comment: the current time
-      id: Date.now(),
-      name: user.name,
-      email: user.email,
-      text: text,
-      time: Date.now()
-    });
-    // Save the comments
-    saveComments(movieId, list);
-
-    // Empty the text box
-    input.value = "";
-    // Show the list of comments
-    showCommentList(movieId);
+    try {
+      const current=getCurrentUser();
+      if(!current)throw new Error('Your session expired. Please sign in again.');
+      const text=input.value.trim();
+      if(!text || text.length>500)throw new Error('Write a comment from 1 to 500 characters, not only spaces.');
+      const list=getComments(movieId);
+      list.push({id:Date.now(),name:current.name,email:current.email,text,time:Date.now()});
+      saveComments(movieId,list);
+      input.value='';feedback.textContent='Comment saved on this browser.';showCommentList(movieId);
+    } catch(error) {feedback.textContent=error.message;}
   });
 }
 
 // Delete one comment and show the list again
 function deleteComment(movieId, commentId) {
-  // Get the saved comments of this movie
-  const list = getComments(movieId);
-  // Make a new list without the deleted comment
-  const newList = [];
-  // Go through every item in the list
-  for (let i = 0; i < list.length; i++) {
-    // Keep every comment except the deleted one
-    if (list[i].id !== commentId) {
-      // Keep this item
-      newList.push(list[i]);
-    }
-  }
-  // Save the list without the deleted comment
-  saveComments(movieId, newList);
-  // Show the list of comments
-  showCommentList(movieId);
+  try {
+    const user=getCurrentUser();
+    const list=getComments(movieId);
+    const comment=list.find(comment=>comment.id===commentId);
+    if(!user||!comment||comment.email!==user.email)throw new Error('Only the author can remove this comment in the demo.');
+    saveComments(movieId,list.filter(comment=>comment.id!==commentId));showCommentList(movieId);
+  } catch(error) { document.getElementById('comment-feedback').textContent=error.message; }
 }
 
 // Build the box for one comment: avatar, name, time, text and maybe a Delete button
@@ -908,4 +867,12 @@ if (document.getElementById("now-showing-grid") !== null) {
 if (document.getElementById("movie-details") !== null) {
   // Load the movie
   loadMovie();
+}
+
+// Phần liên quan gọi API riêng; lỗi không làm mất chi tiết đang xem.
+async function loadRelatedMovies(id) {
+  const box=document.getElementById('related-movies');
+  box.textContent='Loading related movies...';
+  try { const movies=await fetchRelatedMovies(id); showMovies('related-movies',movies,4); }
+  catch(error) { showError('related-movies',error,()=>loadRelatedMovies(id)); }
 }
